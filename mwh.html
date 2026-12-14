@@ -734,51 +734,34 @@
                 }
             }
             
-            // Now query inventory for all found substitutes
+            // Query the union of stock and transit warehouses for each substitute.
+            // Transit-only materials/warehouses must not depend on an inventory entry.
             for (const subCode of seenSubCodes) {
-                // Priority: inventory _desc > substitute_map desc
-                const subDesc = (inventoryData[subCode] && inventoryData[subCode]._desc) || subDescMap[subCode] || '';
-                
-                if (inventoryData[subCode]) {
-                    if (selectedWarehouses.length > 0) {
-                        selectedWarehouses.forEach(wh => {
-                            const stock = inventoryData[subCode][wh]?.Good || 0;
-                            const frozen = inventoryData[subCode][wh]?.Frozen || 0;
-                            const whName = wh;
-                            subStock += stock;
-                            if (stock > 0 || frozen > 0 || hasInTransit(subCode, whName)) {
-                                subResults.push({
-                                    code: subCode,
-                                    desc: subDesc,
-                                    warehouse: wh,
-                                    stock: stock,
-                                    frozen: frozen,
-                                    type: 'sub'
-                                });
-                            }
-                        });
-                    } else {
-                        Object.entries(inventoryData[subCode]).forEach(([wh, data]) => {
-                            if (wh.startsWith('_')) return; // skip material metadata
-                            const stock = data.Good || 0;
-                            const frozen = data.Frozen || 0;
-                            const whName = wh;
-                            subStock += stock;
-                            if (stock > 0 || frozen > 0 || hasInTransit(subCode, whName)) {
-                                subResults.push({
-                                    code: subCode,
-                                    desc: subDesc,
-                                    warehouse: wh,
-                                    stock: stock,
-                                    frozen: frozen,
-                                    type: 'sub'
-                                });
-                            }
+                const subInventory = inventoryData[subCode] || {};
+                const subTransit = (inTransitData && inTransitData[subCode]) || {};
+                const subDesc = subInventory._desc || subTransit._desc || subDescMap[subCode] || '';
+                const warehouses = selectedWarehouses.length > 0
+                    ? selectedWarehouses
+                    : [...new Set([...Object.keys(subInventory), ...Object.keys(subTransit)])];
+
+                for (const wh of warehouses) {
+                    if (wh.startsWith('_')) continue; // skip material metadata
+                    const stock = subInventory[wh]?.Good || 0;
+                    const frozen = subInventory[wh]?.Frozen || 0;
+                    subStock += stock;
+                    if (stock > 0 || frozen > 0 || hasInTransit(subCode, wh)) {
+                        subResults.push({
+                            code: subCode,
+                            desc: subDesc,
+                            warehouse: wh,
+                            stock: stock,
+                            frozen: frozen,
+                            type: 'sub'
                         });
                     }
                 }
             }
-            
+
             const totalStock = mainStock + subStock;
             
             // Show summary (Total In Transit will be calculated from displayed rows)
